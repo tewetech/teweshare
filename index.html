@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tewe Share Files</title>
+    <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/tewetech/teweshare/refs/heads/main/favicon-folder.png">    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@300..700&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <style>
+        /* Penggunaan font Quicksand untuk seluruh body */
+        body { font-family: 'Quicksand', sans-serif; }
+        
+        /* Kustomisasi scrollbar untuk area log, agar sesuai tema gelap */
+        /* Target khusus untuk area konten log */
+        #logList::-webkit-scrollbar { width: 8px; }
+        /* Thumb scrollbar disesuaikan untuk tema gelap (Teal-600) */
+        #logList::-webkit-scrollbar-thumb { background-color: #0d9488; border-radius: 4px; }
+        
+        /* Menggunakan height: 100vh pada html dan body untuk memastikan tinggi 100% viewport */
+        html, body { height: 100%; }
+        
+        /* --- Tema Warna Custom --- */
+        /* Warna utama: Teal/Cyan */
+        .btn-teal {
+            background-color: #0d9488; /* teal-600 */
+        }
+        .btn-teal:hover {
+            background-color: #0f766e; /* teal-700 */
+        }
+        /* Warna untuk teks primer (Cyan) */
+        .text-cyan-primary {
+            color: #22d3ee; /* cyan-400 */
+        }
+        /* Warna untuk border dashed (Cyan) */
+        .border-cyan-dashed {
+            border-color: #22d3ee; /* cyan-400 */
+        }
+        
+        /* Gaya khusus saat drag (Drag and Drop) */
+        /* Gaya untuk area File saat di-drag-over */
+        .drag-active-file {
+            background-color: #115e59 !important; /* teal-900 */
+            border-color: #14b8a6 !important; /* cyan-500 (warna lebih terang) */
+        }
+        /* Gaya untuk area Folder saat di-drag-over (Kelas ini dipertahankan meski drop folder dinonaktifkan di JS) */
+        .drag-active-folder {
+            background-color: #134e4a !important; /* teal-900 */
+            border-color: #5eead4 !important; /* teal-300 (warna lebih terang) */
+        }
+        
+        /* Gaya untuk Toast Container: fixed di kanan bawah */
+        #toastContainer {
+            position: fixed;
+            bottom: 1rem;
+            right: 1rem;
+            z-index: 100; /* Pastikan Toast muncul di atas semua elemen */
+            display: flex;
+            flex-direction: column-reverse; /* Item terbaru di bagian bawah */
+            gap: 0.5rem;
+            max-width: 300px;
+        }
+
+        /* Animasi masuk Toast */
+        .toast-enter {
+            animation: slideIn 0.3s forwards;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+
+    <div class="w-full max-w-md bg-gray-800 p-4 sm:p-6 rounded-xl shadow-2xl border border-teal-600 flex flex-col max-h-full">
+        
+        <header class="mb-4 flex-shrink-0">
+            <h1 class="text-2xl sm:text-3xl font-bold text-center text-cyan-400 mb-1">
+                <i class="fas fa-cloud-upload-alt mr-2 text-3xl sm:text-4xl text-teal-500"></i> <span class="text-gray-100">Tewe Share Files</span>
+            </h1>
+            <p class="text-center text-gray-400 text-xs sm:text-sm">
+                Unggah file atau seluruh folder dengan struktur yang dipertahankan.
+            </p>
+        </header>
+
+        <form id="uploadForm" class="space-y-4 flex-shrink-0 pb-4">
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                
+                <div id="fileDropZone" class="p-3 sm:p-4 text-center relative group rounded-lg border-2 border-dashed border-cyan-400 hover:bg-gray-700 transition cursor-pointer">
+                    <input type="file" id="fileInput" name="fileInput" multiple 
+                           class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                    <div class="pointer-events-none">
+                        <i class="fas fa-file-alt text-3xl sm:text-4xl text-teal-400 mb-1"></i>
+                        <span class="block text-base sm:text-lg font-semibold text-gray-100">Pilih File / Drop File</span>
+                        <span class="block text-xs sm:text-sm text-gray-400 mt-0.5">Dapat memilih banyak file sekaligus.</span>
+                        <div id="fileCount" class="text-xs sm:text-sm text-cyan-400 mt-1 font-bold h-4"></div>
+                    </div>
+                </div>
+
+                <div id="folderDropZone" class="p-3 sm:p-4 text-center relative group rounded-lg border-2 border-dashed border-teal-500 hover:bg-gray-700 transition cursor-pointer">
+                    <input type="file" id="folderInput" name="folderInput" webkitdirectory multiple 
+                           class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                    <div class="pointer-events-none">
+                        <i class="fas fa-folder-open text-3xl sm:text-4xl text-teal-400 mb-1"></i>
+                        <span class="block text-base sm:text-lg font-semibold text-gray-100">Pilih Folder</span>
+                        <span class="block text-xs sm:text-sm text-gray-400 mt-0.5">Struktur folder akan dipertahankan.</span>
+                        <div id="folderCount" class="text-xs sm:text-sm text-cyan-400 mt-1 font-bold h-4"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="progressContainer" class="hidden transition-all">
+                <div class="flex justify-between text-xs text-gray-400 mb-1">
+                    <span id="progressStatus">Menginisialisasi...</span>
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="w-full bg-gray-700 rounded-full h-2 sm:h-3 overflow-hidden">
+                    <div id="progressBar" class="bg-teal-500 h-2 sm:h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-3 pt-1 sm:pt-2">
+                
+                <button type="submit" id="submitButton"
+                        class="flex items-center justify-center py-2 sm:py-3 px-4 rounded-lg shadow-xl text-sm sm:text-base font-medium text-white btn-teal hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 focus:ring-offset-gray-800 transition duration-150 ease-in-out disabled:opacity-60 disabled:cursor-not-allowed">
+                    <i class="fas fa-upload mr-2" id="submitIcon"></i> 
+                    <span id="submitText">Mulai Unggah</span>
+                </button>
+
+                <button type="button" id="viewDataButton"
+                        class="flex items-center justify-center py-2 sm:py-3 px-4 rounded-lg shadow-xl text-sm sm:text-base font-medium text-cyan-400 bg-gray-700 hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 focus:ring-offset-gray-800 transition duration-150 ease-in-out"
+                        onclick="window.open('https://drive.google.com/drive/folders/1D8BIYuP5KYU1tqINx7LWC1x0gEHuLoDz?usp=sharing', '_blank')">
+                    <i class="fas fa-database mr-2"></i> 
+                    Lihat Data
+                </button>
+            </div>
+        </form>
+
+        <div id="logArea" class="mt-2 p-0 rounded-lg text-xs sm:text-sm hidden flex-grow overflow-hidden bg-gray-900 border border-teal-700 shadow-inner min-h-[100px] max-h-[30vh]">
+            
+            <div class="sticky top-0 bg-gray-700 p-2 border-b border-teal-800 text-xs font-bold text-gray-300 uppercase tracking-wider flex-shrink-0 z-10">
+                Riwayat Proses
+            </div>
+            
+            <ul id="logList" class="p-2 space-y-1 overflow-y-auto h-full"></ul>
+        </div>
+
+    </div>
+    
+    <div id="toastContainer"></div>
+
+    <script>
+        // --- KONFIGURASI ---
+        // Ganti dengan URL Script Deployment terbaru Anda
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw_y99UPA0uqm2RzIqReViz0RnPuqxLxIzciOGZbYKOvm3nAEiFCzcZK4T2cexZD01W/exec"; 
+        
+        // --- DOM Elements (Elemen HTML) ---
+        const uploadForm = document.getElementById('uploadForm');
+        const fileInput = document.getElementById('fileInput');
+        const folderInput = document.getElementById('folderInput');
+        
+        const fileDropZone = document.getElementById('fileDropZone'); // Drop zone untuk file
+        const folderDropZone = document.getElementById('folderDropZone'); // Drop zone untuk folder
+        
+        const fileCountDisplay = document.getElementById('fileCount');
+        const folderCountDisplay = document.getElementById('folderCount');
+        
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const progressPercent = document.getElementById('progressPercent');
+        const progressStatus = document.getElementById('progressStatus');
+        
+        const logArea = document.getElementById('logArea');
+        const logList = document.getElementById('logList');
+        const submitButton = document.getElementById('submitButton');
+        const toastContainer = document.getElementById('toastContainer'); // Elemen kontainer Toast
+
+        let queue = []; // Antrian file yang akan diunggah
+
+        // --- Handle Input Change (Saat file/folder dipilih) ---
+        // Listener untuk input file lepasan (klik/drop)
+        fileInput.addEventListener('change', (e) => handleSelection(e.target, folderInput, fileCountDisplay, folderCountDisplay, "file"));
+        // Listener untuk input folder utuh (klik)
+        folderInput.addEventListener('change', (e) => handleSelection(e.target, fileInput, folderCountDisplay, fileCountDisplay, "folder"));
+
+        /**
+         * Mengurus logika saat file/folder dipilih, baik dari klik maupun drop.
+         * Hanya salah satu input (file atau folder) yang dapat aktif pada satu waktu.
+         * @param {HTMLInputElement} activeInput - Input yang sedang diubah (fileInput atau folderInput).
+         * @param {HTMLInputElement} inactiveInput - Input lawannya.
+         * @param {HTMLElement} activeDisplay - Element untuk menampilkan hitungan file/folder pada input aktif.
+         * @param {HTMLElement} inactiveDisplay - Element untuk menampilkan hitungan file/folder pada input non-aktif.
+         * @param {string} type - Tipe input ("file" atau "folder").
+         */
+        function handleSelection(activeInput, inactiveInput, activeDisplay, inactiveDisplay, type) {
+            // Jika ada files pada input
+            if (activeInput.files && activeInput.files.length > 0) {
+                // Bersihkan input lawannya agar hanya salah satu yang dipilih
+                inactiveInput.value = ""; 
+                inactiveDisplay.textContent = "";
+                
+                queue = Array.from(activeInput.files); // Isi antrian dengan file yang dipilih
+                const text = type === "folder" ? "file dalam folder" : "file";
+                activeDisplay.textContent = `${queue.length} ${text} siap diunggah`;
+            } else {
+                // Bersihkan tampilan jika tidak ada file yang dipilih
+                activeDisplay.textContent = "";
+            }
+        }
+        
+        // --- LOGIKA DRAG AND DROP FILE (TETAP AKTIF) ---
+        
+        // 1. Setup Drag and Drop untuk File (fileDropZone)
+        fileDropZone.addEventListener('dragover', (e) => {
+            e.preventDefault(); // Mencegah perilaku default browser
+            e.stopPropagation();
+            fileDropZone.classList.add('drag-active-file'); // Tambah kelas visual saat drag
+        });
+
+        fileDropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            fileDropZone.classList.remove('drag-active-file'); // Hapus kelas visual
+        });
+
+        fileDropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            fileDropZone.classList.remove('drag-active-file'); // Hapus kelas visual
+
+            const files = e.dataTransfer.files;
+
+            // Jika ada file yang didrop
+            if (files.length > 0) {
+                // Atur file yang didrop ke input file (ini akan memicu event 'change')
+                fileInput.files = files;
+                // Panggil manual handleSelection untuk memperbarui UI dan queue
+                handleSelection(fileInput, folderInput, fileCountDisplay, folderCountDisplay, "file");
+            } else {
+                // Jika tidak ada file (mungkin folder yang didrop)
+                showToast("Tampaknya Anda mencoba drop folder di sini. Gunakan zona 'Pilih Folder' atau pilih file satu per satu.", "warning");
+            }
+        });
+
+        // --- LOGIKA DRAG AND DROP FOLDER (DIHILANGKAN SESUAI PERMINTAAN) ---
+        // Event listeners (dragover, dragleave, drop) pada folderDropZone dihapus.
+        // Fungsi klik pada folderDropZone (melalui folderInput) tetap aktif.
+
+        // --- Handle Submit (Proses Unggah) ---
+        uploadForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            // Cek apakah URL Script sudah disetting
+            // Asumsi: URL yang belum disetting berisi "TEMPEL_URL" ATAU panjangnya kurang dari 50 karakter
+            if (GOOGLE_SCRIPT_URL.includes("TEMPEL_URL") && GOOGLE_SCRIPT_URL.length < 50) { 
+                showToast("URL Script Google Apps belum disetting!", "error");
+                return;
+            }
+
+            // Cek apakah ada file yang dipilih dalam antrian
+            if (queue.length === 0) {
+                showToast("Pilih file atau folder dulu sebelum memulai unggah.", "warning");
+                return;
+            }
+
+            // Persiapan UI sebelum proses upload dimulai
+            setLoading(true);
+            logList.innerHTML = ""; // Bersihkan log sebelumnya
+            let success = 0, fail = 0; // Inisialisasi penghitung sukses/gagal
+
+            // --- PROSES UPLOAD SEKUENSIAL (Berjalan satu per satu) ---
+            for (let i = 0; i < queue.length; i++) {
+                const file = queue[i];
+                
+                // Menghitung Jalur Folder (Logika Struktur Folder)
+                let folderPath = "";
+                // Menggunakan webkitRelativePath untuk mendapatkan jalur folder (berfungsi untuk file dan folder)
+                if (file.webkitRelativePath) {
+                    // file.webkitRelativePath contoh: "NamaFolderUtama/SubFolder/foto.jpg"
+                    const pathParts = file.webkitRelativePath.split('/');
+                    pathParts.pop(); // Buang nama file di akhir
+                    folderPath = pathParts.join('/'); // Gabung kembali menjadi string path folder
+                }
+
+                // Update Progress Bar dan Status
+                const pct = Math.round(((i) / queue.length) * 100);
+                updateUIProgress(pct, `Mengunggah (${i+1}/${queue.length}): ${file.name}`);
+
+                try {
+                    // Konversi file ke format Base64
+                    const base64 = await fileToBase64(file);
+                    
+                    // Kirim data ke Google Script
+                    const result = await uploadAPI(file.name, file.type, base64, folderPath);
+                    
+                    if(result.status === 'success') {
+                        addLog('success', file.name, folderPath);
+                        success++;
+                    } else {
+                        // Jika status bukan 'success', anggap sebagai error
+                        throw new Error(result.message || "Unknown error");
+                    }
+                } catch (err) {
+                    console.error(err);
+                    // Pastikan err.message adalah string sebelum ditampilkan
+                    const errorMessage = err.message || "Terjadi kesalahan saat mengunggah.";
+                    addLog('error', file.name, errorMessage);
+                    fail++;
+                }
+            }
+
+            // Proses Selesai
+            updateUIProgress(100, "Selesai!");
+            setLoading(false);
+            
+            // Tampilkan Toast pesan akhir
+            const finishMessage = `Proses Unggah Selesai. Sukses: ${success}, Gagal: ${fail}.`;
+            // Tipe Toast 'success'/'error'/'warning' berdasarkan hasil
+            showToast(finishMessage, success > 0 ? "success" : (fail > 0 ? "error" : "warning"));
+            
+            // Reset form dan antrian
+            uploadForm.reset();
+            queue = [];
+            fileCountDisplay.textContent = "";
+            folderCountDisplay.textContent = "";
+            
+            // Opsional: Sembunyikan progress/log setelah selesai (dibiarkan tidak tersembunyi untuk melihat hasil)
+            // progressContainer.classList.add('hidden');
+        });
+
+        // --- API & Helpers ---
+
+        /**
+         * Fungsi untuk mengirim data upload ke Google Apps Script (GAS).
+         * @param {string} name - Nama file.
+         * @param {string} type - Tipe MIME file.
+         * @param {string} base64 - Data file dalam format Base64.
+         * @param {string} path - Jalur folder relatif (jika ada).
+         * @returns {Promise<Object>} - Hasil respons dari GAS.
+         */
+        async function uploadAPI(name, type, base64, path) {
+            const payload = {
+                fileName: name,
+                fileType: type,
+                folderPath: path, // Path folder yang akan dibuat/digunakan di Drive
+                base64: base64.split(",")[1] // Ambil hanya data Base64 setelah koma (data murni)
+            };
+
+            const req = await fetch(GOOGLE_SCRIPT_URL, {
+                method: "POST",
+                // Header Content-Type tidak diperlukan untuk GAS post JSON
+                body: JSON.stringify(payload) 
+            });
+            // Pastikan response adalah JSON
+            return await req.json();
+        }
+
+        /**
+         * Mengkonversi objek File menjadi string Base64.
+         * @param {File} file - Objek file yang akan dikonversi.
+         * @returns {Promise<string>} - String Base64 dari file (termasuk header data URL).
+         */
+        function fileToBase64(file) {
+            return new Promise((res, rej) => {
+                const r = new FileReader();
+                r.onload = () => res(r.result);
+                r.onerror = (e) => rej(e);
+                r.readAsDataURL(file); // Membaca file sebagai Data URL (Base64 dengan header)
+            });
+        }
+
+        // --- UI Helpers ---
+
+        /**
+         * Memperbarui tampilan Progress Bar.
+         * @param {number} percent - Persentase progress (0-100).
+         * @param {string} text - Status teks yang ditampilkan.
+         */
+        function updateUIProgress(percent, text) {
+            progressBar.style.width = percent + "%";
+            progressPercent.textContent = percent + "%";
+            progressStatus.textContent = text;
+        }
+
+        /**
+         * Mengatur status loading (disable tombol dan tampilkan progress/log).
+         * @param {boolean} active - true untuk mode loading, false untuk mode idle.
+         */
+        function setLoading(active) {
+            submitButton.disabled = active;
+            
+            // Perbarui ikon dan teks tombol submit
+            if (active) {
+                // Mengubah innerHTML tombol saat memproses
+                submitButton.innerHTML = `<i class="fas fa-spinner fa-spin mr-2"></i> Memproses...`; 
+                progressContainer.classList.remove('hidden');
+                logArea.classList.remove('hidden');
+            } else {
+                // Mengembalikan innerHTML tombol setelah selesai
+                submitButton.innerHTML = `<i class="fas fa-upload mr-2"></i> Mulai Unggah`;
+                // Progress dan Log tetap ditampilkan agar user bisa melihat hasilnya
+                // progressContainer.classList.add('hidden'); // Jika ingin menyembunyikan
+            }
+        }
+
+        /**
+         * Menambahkan entri ke Riwayat Proses (Log).
+         * @param {string} type - Tipe log ('success' atau 'error').
+         * @param {string} name - Nama file.
+         * @param {string} info - Path folder (jika sukses) atau pesan error (jika gagal).
+         */
+        function addLog(type, name, info) {
+            const item = document.createElement('li');
+            const isSuccess = type === 'success';
+            // Warna disesuaikan untuk tema gelap
+            const color = isSuccess ? 'text-teal-400' : 'text-red-500'; // Success pakai Teal, Error pakai Red
+            const icon = isSuccess ? 'fa-check-circle' : 'fa-times-circle'; 
+            
+            // Info akan berisi Folder Path jika sukses, atau Error Message jika gagal
+            const infoText = isSuccess 
+                ? `<span class="text-xs text-gray-400 ml-6 block">Path: ${info || "/"}</span>`
+                : `<span class="text-xs text-red-400 ml-6 block">Error: ${info}</span>`;
+
+            item.className = "border-b border-gray-700 pb-1 last:border-0";
+            item.innerHTML = `
+                <div class="flex items-center text-sm">
+                    <i class="fas ${icon} ${color} w-5 flex-shrink-0"></i>
+                    <span class="truncate font-medium text-gray-200">${name}</span>
+                </div>
+                ${infoText}
+            `;
+            // Tambahkan di paling atas (prepend)
+            logList.prepend(item);
+            
+            // Pastikan scroll berada di atas setelah item baru ditambahkan
+            logList.scrollTop = 0;
+        }
+        
+        // --- FUNGSI TOAST BARU ---
+
+        /**
+         * Menampilkan notifikasi Toast.
+         * @param {string} message - Pesan yang akan ditampilkan.
+         * @param {string} type - Tipe notifikasi ('success', 'error', 'warning', 'info').
+         * @param {number} duration - Durasi tampilan (ms). Default 4000ms.
+         */
+        function showToast(message, type = 'info', duration = 4000) {
+            const toast = document.createElement('div');
+            let bgColor = 'bg-teal-600'; // Default: Info (Teal)
+            let icon = 'fas fa-info-circle';
+            let iconColor = 'text-white';
+
+            // Menentukan warna dan ikon berdasarkan tipe
+            switch (type) {
+                case 'success':
+                    // Menggunakan warna #0d9488 (teal-600) untuk sukses sesuai tema
+                    bgColor = 'bg-teal-600'; 
+                    icon = 'fas fa-check-circle';
+                    break;
+                case 'error':
+                    bgColor = 'bg-red-600'; 
+                    icon = 'fas fa-times-circle';
+                    break;
+                case 'warning':
+                    bgColor = 'bg-yellow-600'; 
+                    icon = 'fas fa-exclamation-triangle';
+                    break;
+                case 'info':
+                default:
+                    bgColor = 'bg-teal-600'; // Info pakai Teal sesuai tema utama
+                    icon = 'fas fa-info-circle';
+                    break;
+            }
+
+            // Struktur HTML Toast dengan styling Tailwind CSS
+            toast.className = `toast-enter p-3 rounded-lg shadow-xl text-sm text-white ${bgColor} transition duration-300 transform cursor-pointer`;
+            toast.innerHTML = `
+                <div class="flex items-start">
+                    <i class="${icon} ${iconColor} mt-0.5 mr-3 flex-shrink-0"></i>
+                    <span class="font-medium">${message}</span>
+                </div>
+            `;
+
+            // Tambahkan Toast ke container
+            toastContainer.appendChild(toast);
+
+            // Tambahkan event listener untuk menghilangkan toast saat diklik
+            toast.addEventListener('click', () => {
+                toast.remove();
+            });
+
+            // Otomatis hapus setelah durasi tertentu
+            setTimeout(() => {
+                if (toast.parentElement) { // Cek apakah toast masih ada sebelum dihapus
+                    toast.remove();
+                }
+            }, duration);
+        }
+
+    </script>
+</body>
+</html>
